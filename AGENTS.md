@@ -38,6 +38,8 @@ python3 scripts/run_espemu.py --firmware-dir runs/espemu-firmware --output "runs
 
 Periksa `summary.json` dan log UART per peran. Jalur ini menjalankan TX, RX-A, dan RX-B sebagai instans terpisah. Gunakan [simulator Python dan QC](espnow/README.md#verifikasi-tanpa-perangkat) untuk memeriksa pencocokan dua RX dari log sintetis, dan gunakan perangkat fisik untuk memvalidasi radio serta CSI.
 
+Untuk uji integrasi lintas tiga instans, jalankan [suite UART virtual](docs/espemu-espnow.md#simulasi-tiga-peran-terhubung-lewat-uart-virtual) dengan overlay profiles/emulated-link.defaults. Gunakan image radio untuk perangkat fisik dan pastikan marker synthetic hanya muncul pada hasil emulasi.
+
 ## Firmware dan akuisisi
 
 - Catat model board, commit firmware, versi ESP-IDF, konfigurasi radio, baud konsol, dan identitas build yang benar-benar dipasang. Simpan SSID, kata sandi, pemetaan COM lokal, data partisipan, rekaman serial mentah, dan build sementara di luar commit.

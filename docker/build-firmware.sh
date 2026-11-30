@@ -17,12 +17,16 @@ output_root=${CSI_FIRMWARE_OUTPUT_DIR:-/out/firmware}
 mkdir -p "$output_root"
 output_root=$(cd "$output_root" && pwd -P)
 for role in "$@"; do
+    defaults="sdkconfig.defaults;profiles/$role.defaults"
+    if [[ -n "${CSI_FIRMWARE_CONFIG_OVERLAY:-}" ]]; then
+        defaults="$defaults;$CSI_FIRMWARE_CONFIG_OVERLAY"
+    fi
     destination="$output_root/$role"
     mkdir -p "$destination"
     idf.py -B "$work/build-$role" \
         -D IDF_TARGET=esp32s3 \
         -D "SDKCONFIG=$work/sdkconfig.$role" \
-        -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;profiles/$role.defaults" \
+        -D "SDKCONFIG_DEFAULTS=$defaults" \
         build 2>&1 | tee "$destination/build.log"
     grep -Fx "CONFIG_CSI_DEVICE_ID=\"$role\"" "$work/sdkconfig.$role"
 

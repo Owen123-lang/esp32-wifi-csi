@@ -20,6 +20,12 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
+#ifdef CONFIG_CSI_EMULATED_LINK
+#include "emulated_link.h"
+#define BOOT_TRANSPORT ",\"synthetic\":true,\"transport\":\"emulated_uart\""
+#else
+#define BOOT_TRANSPORT ""
+#endif
 
 #if ESP_IDF_VERSION != ESP_IDF_VERSION_VAL(5, 4, 3)
 #error "Pilot firmware is pinned to ESP-IDF v5.4.3. Review APIs before upgrading."
@@ -32,7 +38,7 @@
 #define MAX_CSI_BYTES 640
 #ifndef CONFIG_CSI_ROLE_TX
 static const uint8_t TX_MAC[6] = {0x02, 0, 0, 0, 0, 1};
-#else
+#elif !defined(CONFIG_CSI_EMULATED_LINK)
 static const uint8_t BROADCAST[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 #endif
 static uint32_t boot_id;
@@ -133,16 +139,26 @@ static void logger_task(void *ctx)
 void app_main(void)
 {
     boot_id = esp_random();
+#if !defined(CONFIG_CSI_EMULATED_LINK) || !defined(CONFIG_CSI_ROLE_TX)
     uint8_t local_mac[6] = {0x02, 0, 0, 0, 0, 0};
+#endif
 #ifdef CONFIG_CSI_ROLE_TX
     if (strcmp(CONFIG_CSI_DEVICE_ID, "tx")) abort();
+#ifndef CONFIG_CSI_EMULATED_LINK
     local_mac[5] = 1;
+#endif
 #else
     if (!strcmp(CONFIG_CSI_DEVICE_ID, "rx-a")) local_mac[5] = 2;
     else if (!strcmp(CONFIG_CSI_DEVICE_ID, "rx-b")) local_mac[5] = 3;
     else abort();
 #endif
-    esp_err_t ret = nvs_flash_init();
+#if !defined(CONFIG_CSI_EMULATED_LINK) || defined(CONFIG_CSI_ROLE_TX)
+    esp_err_t ret;
+#endif
+#ifdef CONFIG_CSI_EMULATED_LINK
+    emulated_link_init();
+#else
+    ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
@@ -161,21 +177,33 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_wifi_set_channel(CONFIG_CSI_CHANNEL, WIFI_SECOND_CHAN_NONE));
     ESP_ERROR_CHECK(esp_now_init());
+#endif
     printf("{\"v\":1,\"kind\":\"BOOT\",\"device_id\":\"%s\",\"boot_id\":%"PRIu32
-           ",\"idf\":\"%s\",\"firmware\":\"0.1.0\",\"channel\":%d,\"nominal_rate_hz\":%d}\n",
+           ",\"idf\":\"%s\",\"firmware\":\"0.1.0\",\"channel\":%d,\"nominal_rate_hz\":%d" BOOT_TRANSPORT "}\n",
            CONFIG_CSI_DEVICE_ID, boot_id, esp_get_idf_version(), CONFIG_CSI_CHANNEL, CONFIG_CSI_RATE_HZ);
 #ifdef CONFIG_CSI_ROLE_TX
+#ifdef CONFIG_CSI_EMULATED_LINK
+    uint32_t count;
+    emulated_link_read(&count, sizeof(count));
+    if (count == 0) abort();
+#else
     esp_now_peer_info_t peer = {.channel = CONFIG_CSI_CHANNEL, .ifidx = WIFI_IF_STA, .encrypt = false};
     memcpy(peer.peer_addr, BROADCAST, 6);
     ESP_ERROR_CHECK(esp_now_add_peer(&peer));
     esp_now_rate_config_t rate = {.phymode = WIFI_PHY_MODE_HT20, .rate = WIFI_PHY_RATE_MCS0_LGI,
                                  .ersu = false, .dcm = false};
     ESP_ERROR_CHECK(esp_now_set_peer_rate_config(BROADCAST, &rate));
+    uint32_t count = 0;
+#endif
     TickType_t next = xTaskGetTickCount();
-    for (uint32_t seq = 0; ; ++seq) {
+    for (uint32_t seq = 0; !count || seq < count; ++seq) {
         probe_t packet = {.magic = MAGIC, .boot_id = boot_id, .sequence = seq,
                           .tx_us = (uint64_t)esp_timer_get_time()};
+#ifdef CONFIG_CSI_EMULATED_LINK
+        ret = emulated_link_write(&packet, sizeof(packet));
+#else
         ret = esp_now_send(BROADCAST, (uint8_t *)&packet, sizeof(packet));
+#endif
         printf("{\"v\":1,\"kind\":\"TX\",\"device_id\":\"tx\",\"boot_id\":%"PRIu32
                ",\"tx_boot_id\":%"PRIu32",\"app_seq\":%"PRIu32",\"tx_us\":%"PRIu64
                ",\"send_status\":%d}\n", boot_id, boot_id, seq, packet.tx_us, (int)ret);
@@ -184,6 +212,34 @@ void app_main(void)
 #else
     events = xQueueCreate(32, sizeof(event_t));
     if (!events || xTaskCreate(logger_task, "csi_logger", 8192, NULL, 2, NULL) != pdPASS) abort();
+#ifdef CONFIG_CSI_EMULATED_LINK
+    while (true) {
+        probe_t packet;
+        emulated_link_read(&packet, sizeof(packet));
+        uint32_t device_time = (uint32_t)esp_timer_get_time();
+        int8_t iq[128];
+        emulated_link_iq(iq, sizeof(iq), packet.sequence, local_mac[5]);
+
+        wifi_csi_info_t csi = {
+            .rx_ctrl = {.timestamp = device_time, .rssi = -45, .channel = CONFIG_CSI_CHANNEL,
+                        .sig_mode = 1, .mcs = 0, .cwb = 0, .rx_state = 0},
+            .rx_seq = packet.sequence % 4096,
+            .len = sizeof(iq), .buf = iq,
+            .first_word_invalid = packet.sequence % 3 == 0,
+        };
+        memcpy(csi.mac, TX_MAC, sizeof(TX_MAC));
+        esp_now_recv_info_t marker = {.src_addr = (uint8_t *)TX_MAC, .rx_ctrl = &csi.rx_ctrl};
+        if (packet.sequence % 2 == 0) {
+            marker_callback(&marker, (const uint8_t *)&packet, sizeof(packet));
+            csi_callback(NULL, &csi);
+        } else {
+            csi_callback(NULL, &csi);
+            marker_callback(&marker, (const uint8_t *)&packet, sizeof(packet));
+        }
+        uint32_t acknowledged = packet.sequence;
+        ESP_ERROR_CHECK(emulated_link_write(&acknowledged, sizeof(acknowledged)));
+    }
+#else
     ESP_ERROR_CHECK(esp_now_register_recv_cb(marker_callback));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
     wifi_csi_config_t csi = {.lltf_en = true, .htltf_en = false, .stbc_htltf2_en = false,
@@ -192,5 +248,6 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_csi_config(&csi));
     ESP_ERROR_CHECK(esp_wifi_set_csi_rx_cb(csi_callback, NULL));
     ESP_ERROR_CHECK(esp_wifi_set_csi(true));
+#endif
 #endif
 }

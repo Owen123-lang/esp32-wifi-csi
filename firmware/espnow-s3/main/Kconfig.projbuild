@@ -1,4 +1,9 @@
 menu "Skripsi CSI pilot"
+config CSI_EMULATED_LINK
+    bool "Use a synthetic UART link instead of the Wi-Fi radio"
+    default n
+    help
+        For Espressif esp-emu integration tests only. All outputs are synthetic.
 config CSI_ROLE_TX
     bool "Build transmitter instead of receiver"
     default n

@@ -40,3 +40,42 @@ Untuk mengulang kontrol satu RX, build salinan [contoh router Espressif](https:/
 ## Uji pencocokan dua RX di host
 
 Gunakan simulator Python pada [panduan pilot](../espnow/README.md#verifikasi-tanpa-perangkat). Simulator membuat log TX, `MARKER`, dan `CSI` berlabel sintetis dengan urutan callback yang bergantian dan offset clock RX yang berbeda. QC mencocokkan `MARKER` dan `CSI` berdasarkan timestamp pada RX yang sama, lalu mencari identitas TX yang sama di kedua RX. Validasi radio dan kesamaan timestamp callback dilakukan saat pilot perangkat fisik.
+## Simulasi tiga peran terhubung lewat UART virtual
+
+Jalur ini menjalankan firmware TX, RX-A, dan RX-B pada tiga instans Espressif. TX membuat payload probe yang sama dengan firmware pilot. Relay host meneruskan byte payload dari UART1 TX ke UART1 kedua RX. Setiap RX menyiapkan buffer IQ sintetis dan memakai callback, antrean, serta logger firmware yang sama untuk menghasilkan format serial v1. ACK UART per probe membatasi antrean masukan emulator. ACK ini hanya bagian dari transport uji. UART0 menyimpan log aplikasi. [UART1-TCP Espressif](https://github.com/espressif/esp-emulator/blob/v1.3.0/docs/guides/CLI.md)
+
+Build ini memakai overlay khusus dengan CONFIG_CSI_EMULATED_LINK=y. Gunakan direktori keluaran yang berbeda dari build radio. Setiap BOOT untuk emulasi menyatakan synthetic dan emulated_uart. Runner mewajibkan penanda itu pada ketiga peran sebelum mengirim probe.
+
+Jalankan dari root repo pada Linux atau WSL dengan ESP-IDF v5.4.3 aktif dan esp-emu v1.3.0 di PATH. Instal paket host seperti pada panduan pilot atau gunakan PYTHONPATH lokal.
+
+~~~bash
+repo_dir="$PWD"
+(cd firmware/espnow-s3 && \
+  CSI_FIRMWARE_CONFIG_OVERLAY=profiles/emulated-link.defaults \
+  CSI_FIRMWARE_OUTPUT_DIR="$repo_dir/runs/espemu-topology-firmware" \
+  bash "$repo_dir/docker/build-firmware.sh")
+suite="runs/topology-$(date -u +%Y%m%dT%H%M%SZ)"
+(set -e
+for scenario in baseline loss-a outage-b silent-b bad-marker-a duplicate-a; do
+  PYTHONPATH=espnow/src python scripts/run_espemu_topology.py \
+    --scenario "$scenario" --timeout 100 --output "$suite/$scenario"
+done)
+PYTHONPATH=espnow/src python scripts/run_espemu_topology.py \
+  --scenario reboot-b --count 40 --timeout 18 --output "$suite/reboot-b"
+~~~
+
+Setiap skenario menyimpan log UART0, log emulator, dan report.json. Uji dengan aliran yang selesai juga menyimpan rekaman sintetis dan SHA-256 image firmware. Enam skenario utama berikut diverifikasi pada 30 November 2026 dengan 1.200 probe per skenario. Uji reset memakai 40 probe.
+
+| Skenario | Perilaku yang harus terdeteksi |
+| --- | --- |
+| baseline | 1.200 probe bersama pada kedua link, tanpa drop antrean. |
+| loss-a | RX-A kehilangan setiap probe ke-10. Sebanyak 1.080 probe bersama. |
+| outage-b | RX-B kehilangan 400 probe di tengah sesi. Sebanyak 800 probe bersama, dengan celah sekitar empat detik. |
+| silent-b | RX-B boot tanpa paket. QC melaporkan nol paket bersama. |
+| bad-marker-a | Payload pada RX-A memiliki field reserved yang rusak. CSI tersisa tanpa marker dan pasangan bersama turun menjadi 1.199. |
+| duplicate-a | Satu identitas aplikasi diduplikasi pada RX-A. QC menolak rekaman. |
+| reboot-b | RX-B di-reset lewat kanal kontrol emulator ketika probe 20 diterima pada uji 40 probe. Dua BOOT berbeda terdeteksi dan rekaman sintetis tidak dibentuk. |
+
+Baseline tambahan 3.000 probe mencocokkan semua pasangan di kedua RX tanpa drop antrean. Perbedaan konfigurasi kanal image dan host juga ditolak sebelum rekaman dibuat. Pada percobaan tanpa ACK, virtual UART kehilangan data ketika relay mengirim lebih cepat daripada RX mengonsumsinya. ACK per probe memisahkan kehilangan yang disuntikkan oleh skenario dari tekanan transport virtual.
+
+Jalur ini menguji aplikasi dan ingest host. Frame 802.11, gain dan multipath ruang, rate RF, driver Wi-Fi, serta kecocokan timestamp hardware tetap menjadi pengukuran pilot. Data IQ uji hanya memeriksa representasi dan alignment.

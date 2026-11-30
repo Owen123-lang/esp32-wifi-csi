@@ -53,3 +53,9 @@ Build Docker ARM64 lulus untuk TX, RX-A, dan RX-B. Identitas dan checksum ketiga
 Pekerjaan Andi pada branch `feat/espnow-espressif-emulation` memakai ESP-IDF v5.4.3 dan `esp-emu` v1.3.0 di WSL. Ketiga profil dari `f3dd949` berhasil dibangun. Log mempersempit kegagalan startup ke mask `WIFI_PROTOCOL_11N`. Kontrol B/G/N pada salinan sementara mencapai `BOOT` untuk ketiga peran. API TX menerima 1.489 permintaan kirim selama 15 detik, dengan nol `MARKER` dan `CSI` pada kedua RX. Kontrol AP virtual satu RX menghasilkan CSI sintetis dan menerima nilai yang dimasukkan melalui replay. Sebanyak 17 tes host lulus dan QC mendeteksi celah paket pada rekaman sintetis. Perintah dan interpretasi log ada pada [panduan emulasi](docs/espemu-espnow.md).
 
 Andi dan Owen perlu meninjau kandidat B/G/N untuk firmware pilot. Pengiriman ESP-NOW, kecocokan timestamp callback, dan karakteristik CSI dua link masih perlu diperiksa pada tiga board fisik.
+
+## 30 November 2026 — simulasi tiga peran terhubung
+
+Andi menambahkan overlay UART virtual pada branch feat/espnow-espressif-emulation yang melanjutkan 1a54e29. ESP32-S3 virtual menjalankan format payload, callback, logger, parser, dan QC. Enam skenario 1.200 probe lulus sesuai hasil yang diharapkan. Reset RX-B menghasilkan dua BOOT berbeda dan menghentikan pembuatan rekaman. Baseline tambahan 3.000 probe cocok tanpa drop antrean, dan konfigurasi kanal yang berbeda ditolak sebelum rekaman. Build radio ketiga peran juga berhasil dengan overlay emulasi nonaktif. Pemrosesan 2/8 detik ditelusuri dalam pipeline skripsi. Lihat [perintah dan hasil](docs/espemu-espnow.md#simulasi-tiga-peran-terhubung-lewat-uart-virtual).
+
+Validasi RF masih memerlukan tiga board fisik dan konfirmasi startup serta kecocokan timestamp callback di setiap RX.
