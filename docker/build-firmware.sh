@@ -13,8 +13,11 @@ done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+output_root=${CSI_FIRMWARE_OUTPUT_DIR:-/out/firmware}
+mkdir -p "$output_root"
+output_root=$(cd "$output_root" && pwd -P)
 for role in "$@"; do
-    destination="/out/firmware/$role"
+    destination="$output_root/$role"
     mkdir -p "$destination"
     idf.py -B "$work/build-$role" \
         -D IDF_TARGET=esp32s3 \

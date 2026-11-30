@@ -47,3 +47,9 @@ Verifikasi branch: 12 tes host ESP-NOW dan 5 tes perekam Owen lulus. Paket host 
 Pada 22 November 2026, branch pilot menambahkan tiga layanan Compose untuk build ESP-IDF v5.4.3, simulasi host, dan uji boot QEMU. Hasil tersimpan di `runs/docker/` dan dikecualikan dari Git. Simulasi Docker 12 detik menghasilkan 1.200 paket bersama berlabel sintetis dan 12 tes host lulus. [Perintah build, simulasi, dan uji boot](docs/docker-espnow.md).
 
 Build Docker ARM64 lulus untuk TX, RX-A, dan RX-B. Identitas dan checksum ketiga profil telah diperiksa. QEMU 9.2.2 memuat aplikasi untuk ketiga peran dan backtrace menunjukkan eksekusi mencapai `app_main`. Semua peran berhenti dengan `ESP_ERR_INVALID_ARG` pada tahap konfigurasi Wi-Fi. Pilot radio fisik masih menunggu.
+
+## 30 November 2026 — pemeriksaan dengan esp-emu
+
+Pekerjaan Andi pada branch `feat/espnow-espressif-emulation` memakai ESP-IDF v5.4.3 dan `esp-emu` v1.3.0 di WSL. Ketiga profil dari `f3dd949` berhasil dibangun. Log mempersempit kegagalan startup ke mask `WIFI_PROTOCOL_11N`. Kontrol B/G/N pada salinan sementara mencapai `BOOT` untuk ketiga peran. API TX menerima 1.489 permintaan kirim selama 15 detik, dengan nol `MARKER` dan `CSI` pada kedua RX. Kontrol AP virtual satu RX menghasilkan CSI sintetis dan menerima nilai yang dimasukkan melalui replay. Sebanyak 17 tes host lulus dan QC mendeteksi celah paket pada rekaman sintetis. Perintah dan interpretasi log ada pada [panduan emulasi](docs/espemu-espnow.md).
+
+Andi dan Owen perlu meninjau kandidat B/G/N untuk firmware pilot. Pengiriman ESP-NOW, kecocokan timestamp callback, dan karakteristik CSI dua link masih perlu diperiksa pada tiga board fisik.

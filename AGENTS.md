@@ -7,9 +7,9 @@ Repositori ini adalah basis pengembangan alat akuisisi Wi-Fi CSI bersama Andi da
 - Periksa branch, perubahan lokal, dan commit upstream sebelum mulai. Jaga perubahan yang sedang dikerjakan oleh Andi atau Owen.
 - Jika ada perubahan upstream atau perbedaan antarsistem yang berdampak pada topologi, format serial, kualitas data, atau eksperimen, laporkan commit atau file terkait, dampak, dan usulan penyesuaiannya kepada Andi dan Owen. Tunggu kesepakatan sebelum mengubah bagian yang terdampak.
 - Anggap router + 1 RX sebagai konfigurasi pilot yang terdokumentasi. Rancangan Andi memakai 1 TX + 2 RX ESP32-S3. Status keduanya sebagai konfigurasi yang akan didukung bersama masih perlu disepakati.
-- Gunakan branch perubahan terpisah dan siapkan PR untuk ditinjau bersama ketika diminta. Jangan push atau membuka PR tanpa instruksi. Gunakan pesan commit yang jelas dalam bahasa Inggris.
+- Gunakan branch perubahan terpisah dan siapkan PR untuk ditinjau bersama ketika diminta. Jangan push atau membuka PR tanpa instruksi.
 
-## Penamaan branch
+## Penamaan branch dan commit
 
 Gunakan format `<tipe>/<topik>`. Tulis topik singkat dalam bahasa Inggris, dengan huruf kecil dan tanda hubung, tanpa nama orang. Contoh yang mengikuti format ini adalah `feat/espnow-three-board-pilot`.
 
@@ -23,6 +23,20 @@ Gunakan format `<tipe>/<topik>`. Tulis topik singkat dalam bahasa Inggris, denga
 | `test/` | Penambahan atau perbaikan pengujian |
 | `build/` | Perubahan proses build atau pengemasan |
 | `ci/` | Perubahan alur CI |
+
+Tulis setiap judul commit dalam bahasa Inggris dengan format `<tipe>: <ringkasan>`. Gunakan tipe dari tabel, misalnya `feat: Add Espressif firmware emulation`, `fix: Reject an incomplete serial recording`, atau `chore: Refresh build dependencies`.
+
+## Perintah simulasi ESP32-S3
+
+Jalankan dari root repo pada Linux atau WSL setelah mengaktifkan ESP-IDF v5.4.3 dan menyiapkan `esp-emu` v1.3.0. Untuk build melalui Docker dan penjelasan artefak, baca [panduan emulasi Espressif](docs/espemu-espnow.md).
+
+```bash
+repo_dir="$PWD"
+(cd firmware/espnow-s3 && CSI_FIRMWARE_OUTPUT_DIR="$repo_dir/runs/espemu-firmware" bash "$repo_dir/docker/build-firmware.sh")
+python3 scripts/run_espemu.py --firmware-dir runs/espemu-firmware --output "runs/espemu-$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+Periksa `summary.json` dan log UART per peran. Jalur ini menjalankan TX, RX-A, dan RX-B sebagai instans terpisah. Gunakan [simulator Python dan QC](espnow/README.md#verifikasi-tanpa-perangkat) untuk memeriksa pencocokan dua RX dari log sintetis, dan gunakan perangkat fisik untuk memvalidasi radio serta CSI.
 
 ## Firmware dan akuisisi
 

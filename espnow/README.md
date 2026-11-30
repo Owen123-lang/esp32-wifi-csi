@@ -31,6 +31,8 @@ Angka nominal 100 Hz dan konfigurasi radio adalah titik awal pilot. Uji fisik ma
 
 ## Verifikasi tanpa perangkat
 
+Untuk menjalankan firmware ketiga peran sebagai instans ESP32-S3, gunakan [panduan emulasi Espressif](../docs/espemu-espnow.md).
+
 ```powershell
 ./.venv-espnow/Scripts/python.exe -m csi_tools simulate --config espnow/configs/pilot.example.json --metadata espnow/configs/recording.example.json --output data/espnow/synthetic-001
 ./.venv-espnow/Scripts/python.exe -m csi_tools qc data/espnow/synthetic-001
